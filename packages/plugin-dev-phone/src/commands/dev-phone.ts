@@ -84,6 +84,7 @@ class DevPhoneServer extends TwilioClientCommand {
         this.port = 1337
         this.jwt = null;
         this.apikey = {};
+        this.profileUsesApiKey = undefined;
         this.twimlApp = {};
         // Motive: filled in once we resolve the caller's Okta email in run().
         this.devPhoneName = '';
@@ -202,15 +203,18 @@ class DevPhoneServer extends TwilioClientCommand {
             await removePhoneWebhooks(this.cliSettings.phoneNumber, this.twilioClient.incomingPhoneNumbers);
         }
 
-        process.on("SIGTERM", async function () {
+        let shuttingDown = false;
+        const handleShutdownSignal = async () => {
+            if (shuttingDown) return;
+            shuttingDown = true;
             console.log("\n👋 Shutting down");
             await onShutdown().finally(() => process.exit(0));
-        });
+        };
 
-        process.on('SIGINT', async function () {
-            console.log("\n👋 Shutting down");
-            await onShutdown().finally(() => process.exit(0));
-        });
+        // SIGHUP covers closing the terminal window, which otherwise left every session resource behind.
+        for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
+            process.on(signal, handleShutdownSignal);
+        }
 
         const app = express();
 
@@ -474,7 +478,12 @@ class DevPhoneServer extends TwilioClientCommand {
     }
 
     twilioCliIsConfiguredWithApiKey() {
-        return this.currentProfile.apiKey.startsWith("SK");
+        // Decided once: reuseOrCreateApiKey later overwrites currentProfile.apiKey with the key it
+        // creates, and re-reading it made destroyApiKeys think this run never created one.
+        if (this.profileUsesApiKey === undefined) {
+            this.profileUsesApiKey = this.currentProfile.apiKey.startsWith("SK");
+        }
+        return this.profileUsesApiKey;
     }
 
     async reuseOrCreateApiKey() {
@@ -559,7 +568,9 @@ class DevPhoneServer extends TwilioClientCommand {
             try {
                 const keys = await this.twilioClient.keys.list()
                 const devPhoneKeys = keys.filter((key: KeyInstance) => {
-                    return key.friendlyName !== null && key.friendlyName.startsWith('dev-phone')
+                    return key.friendlyName !== null
+                        && key.friendlyName.startsWith('dev-phone')
+                        && key.sid !== this.apikey?.sid
                 })
 
                 if(devPhoneKeys.length > 0) {
