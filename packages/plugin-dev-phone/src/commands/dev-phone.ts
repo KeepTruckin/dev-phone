@@ -211,7 +211,6 @@ class DevPhoneServer extends TwilioClientCommand {
             await onShutdown().finally(() => process.exit(0));
         };
 
-        // SIGHUP covers closing the terminal window, which otherwise left every session resource behind.
         for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) {
             process.on(signal, handleShutdownSignal);
         }
@@ -478,8 +477,7 @@ class DevPhoneServer extends TwilioClientCommand {
     }
 
     twilioCliIsConfiguredWithApiKey() {
-        // Decided once: reuseOrCreateApiKey later overwrites currentProfile.apiKey with the key it
-        // creates, and re-reading it made destroyApiKeys think this run never created one.
+        // Cached: reuseOrCreateApiKey overwrites currentProfile.apiKey with the key it creates.
         if (this.profileUsesApiKey === undefined) {
             this.profileUsesApiKey = this.currentProfile.apiKey.startsWith("SK");
         }

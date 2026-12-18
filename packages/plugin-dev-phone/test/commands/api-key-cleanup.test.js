@@ -31,7 +31,7 @@ const devPhone = (apiKey, twilioClient) => {
     const server = Object.create(DevPhoneServer.prototype);
     server.currentProfile = { apiKey, apiSecret: 'profile-secret' };
     server.devPhoneName = DEV_PHONE_NAME;
-    server.twilioClient = twilioClient;
+    Object.defineProperty(server, 'twilioClient', { value: twilioClient });
     return server;
 };
 
